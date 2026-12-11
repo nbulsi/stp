@@ -23,7 +23,7 @@ public:
                "output .png, .svg, or .dot file (default: input basename.png)");
     add_flag("-t,--truth", use_truth, "show the current truth table");
     add_flag("-b,--bench", use_bench, "show the current BENCH circuit");
-    add_flag("--no-open", no_open, "generate files without opening a viewer");
+    add_flag("--no-open", "generate files without opening a viewer (default)");
   }
 
 protected:
@@ -31,7 +31,6 @@ protected:
   {
     auto input_name = std::exchange(filename, {});
     auto output_name = std::exchange(output, {});
-    const bool skip_open = std::exchange(no_open, false);
     const bool truth = std::exchange(use_truth, false);
     const bool bench = std::exchange(use_bench, false);
     try
@@ -110,21 +109,6 @@ protected:
           throw std::runtime_error(
               "Image rendering failed; install Graphviz and ensure dot is on PATH. DOT retained.");
         env->out() << "[i] Image written to " << output_name << '\n';
-        if (!skip_open)
-        {
-          const auto image = quote(std::filesystem::absolute(output_name).string());
-#if defined(__APPLE__)
-          const auto open_cmd = "open " + image;
-#elif defined(__linux__)
-          const auto open_cmd =
-              "command -v xdg-open >/dev/null 2>&1 && (xdg-open " + image + " >/dev/null 2>&1 &)";
-#else
-          const std::string open_cmd;
-#endif
-          if (open_cmd.empty() || std::system(open_cmd.c_str()) != 0)
-            env->out() << "[w] Could not open viewer; open " << output_name
-                       << " manually or use --no-open.\n";
-        }
       }
     }
     catch (const std::exception &error)
@@ -135,7 +119,7 @@ protected:
 
 private:
   std::string filename, output;
-  bool no_open = false, use_truth = false, use_bench = false;
+  bool use_truth = false, use_bench = false;
 };
 // Replace Alice's generic store viewer while keeping its store/current commands.
 template <> class show_command<stp::StoredTruth, stp::StoredBench> : public circuit_show_command
