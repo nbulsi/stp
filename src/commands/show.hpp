@@ -138,7 +138,8 @@ private:
   bool no_open = false, use_truth = false, use_bench = false;
 };
 // Replace Alice's generic store viewer while keeping its store/current commands.
-template <> class show_command<stp::StoredTruth, stp::StoredBench> : public circuit_show_command
+template <class... Stores>
+class show_command<stp::StoredTruth, stp::StoredBench, Stores...> : public circuit_show_command
 {
 public:
   using circuit_show_command::circuit_show_command;
