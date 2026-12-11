@@ -16,6 +16,10 @@ struct Result {
   bool found = false;
   std::string method, my, mx;
   std::vector<int> my_vars, mx_vars; // MSB to LSB; 0 denotes MY.
+
+  bool has_dont_cares() const {
+    return my.find('x') != std::string::npos || mx.find('x') != std::string::npos;
+  }
 };
 
 inline std::string parse_table(std::string text) {
@@ -53,7 +57,7 @@ inline Result partial_partition(const std::string &bits, const std::vector<int> 
   const auto bo = cofactor_offsets(b, order);
   const auto co = cofactor_offsets(c, order);
   const auto outer_width = bo.size() * co.size();
-  std::string inner(ao.size() * bo.size(), '0'), outer(2 * outer_width, '0');
+  std::string inner(ao.size() * bo.size(), 'x'), outer(2 * outer_width, 'x');
   for (size_t shared = 0; shared < bo.size(); ++shared) {
     std::vector<uint64_t> conflicts(ao.size());
     std::vector<int> color(ao.size(), -1);
@@ -86,11 +90,23 @@ inline Result partial_partition(const std::string &bits, const std::vector<int> 
     }
 
     for (size_t i = 0; i < ao.size(); ++i) {
-      inner[i * bo.size() + shared] = color[i] ? '1' : '0';
       for (size_t j = 0; j < co.size(); ++j) {
         const char value = bits[ao[i] | bo[shared] | co[j]];
         if (value != 'x')
           outer[(1 - color[i]) * outer_width + shared * co.size() + j] = value;
+      }
+    }
+
+    // MY is free only when both MX branches already satisfy every care bit
+    // in this row. This makes all exported x bits independently assignable.
+    for (size_t i = 0; i < ao.size(); ++i) {
+      for (size_t j = 0; j < co.size(); ++j) {
+        const char value = bits[ao[i] | bo[shared] | co[j]];
+        const auto index = shared * co.size() + j;
+        if (value != 'x' && (outer[index] != value || outer[outer_width + index] != value)) {
+          inner[i * bo.size() + shared] = color[i] ? '1' : '0';
+          break;
+        }
       }
     }
   }
@@ -128,7 +144,6 @@ inline Result decompose_partial(std::string bits, std::vector<int> order, int k)
   }
 
   if (order.size() <= static_cast<size_t>(k)) {
-    std::replace(bits.begin(), bits.end(), 'x', '0');
     return {true, "single LUT (incomplete table)", {}, std::move(bits), {}, std::move(order)};
   }
   const auto search = [k](const std::string &table, const std::vector<int> &vars) -> Result {
@@ -218,6 +233,10 @@ inline std::string to_hex(const std::string& bits) {
   return hex;
 }
 
+inline std::string format_table(const std::string &bits) {
+  return bits.find('x') == std::string::npos ? to_hex(bits) : "0b" + bits;
+}
+
 inline void write_bench(const Result& result, unsigned variable_count,
                         const std::string& filename,
                         const std::string& output_name = "po") {
@@ -235,7 +254,7 @@ inline void write_bench(const Result& result, unsigned variable_count,
       throw std::invalid_argument("output name conflicts with an input");
   auto validate = [&](const std::string& bits, const std::vector<int>& vars, bool outer) {
     if (vars.size() > 20 || bits.size() != (size_t{1} << vars.size()) ||
-        bits.find_first_not_of("01") != std::string::npos)
+        bits.find_first_not_of("01x") != std::string::npos)
       throw std::invalid_argument("invalid BENCH LUT table");
     for (size_t i = 0; i < vars.size(); ++i) {
       int v = vars[i];
@@ -256,7 +275,7 @@ inline void write_bench(const Result& result, unsigned variable_count,
   stream << "OUTPUT(" << output_name << ")\n\n";
   auto emit = [&](const std::string& name, const std::string& bits,
                   const std::vector<int>& vars) {
-    stream << name << " = LUT " << to_hex(vars.empty() ? bits + bits : bits) << " (";
+    stream << name << " = LUT " << format_table(vars.empty() ? bits + bits : bits) << " (";
     // The project LUT reader reverses BENCH inputs; emit LSB-to-MSB order.
     if (vars.empty()) stream << "x1";
     for (size_t i = vars.size(); i-- > 0;) {
