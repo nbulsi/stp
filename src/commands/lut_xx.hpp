@@ -12,7 +12,7 @@ public:
       : command(env, "44-LUT / 66-LUT pair decomposition (disjoint first)")
   {
     add_option("truth_table,-f,--function", truth_table,
-               "hexadecimal truth table; use 0b prefix for binary", true);
+               "hexadecimal truth table, or binary with 0b prefix and optional x", true);
     add_option("-x", lut_k,
                "target LUT size for pair decomposition (default: 4; supported: 4 or 6)", true);
     add_option("--filename,-o", filename, "output BENCH filename", true);
