@@ -129,6 +129,9 @@ struct DsdResult
 class DsdDecomposer
 {
 public:
+  explicit DsdDecomposer(std::optional<size_t> candidate_row_budget = std::nullopt)
+      : candidate_rows_remaining(candidate_row_budget) {}
+
   DsdResult run(const std::string &truth_table, const std::vector<std::string> &variables_msb,
                 const std::string &output_name, const std::string &bench_filename,
                 unsigned thread_count = 0, bool enumerate_all = false)
@@ -154,7 +157,8 @@ public:
 
   DsdResult run_incomplete(const std::string &truth_table,
                            const std::vector<std::string> &variables_msb,
-                           const std::string &output_name, const std::string &bench_filename,
+                           const std::string &output_name,
+                           const std::optional<std::string> &bench_filename,
                            unsigned thread_count = 0, bool enumerate_all = false)
   {
     if (variables_msb.empty() || variables_msb.size() > 20)
@@ -179,7 +183,8 @@ public:
 private:
   DsdResult run_truth(const std::vector<unsigned char> &truth,
                       const std::vector<std::string> &variables_msb, const std::string &output_name,
-                      const std::string &bench_filename, unsigned thread_count, bool enumerate_all)
+                      const std::optional<std::string> &bench_filename,
+                      unsigned thread_count, bool enumerate_all)
   {
 
     // CircuitGraph/bench input declarations follow the user-facing order
@@ -189,7 +194,7 @@ private:
     graph.add_output(output_name);
 
     next_node = 0;
-    threads = thread_count == 0 ? std::thread::hardware_concurrency() : thread_count;
+    threads = candidate_rows_remaining ? 1 : thread_count == 0 ? std::thread::hardware_concurrency() : thread_count;
     if (threads == 0)
       threads = 1;
     if (threads > 1)
@@ -250,7 +255,7 @@ private:
 
     try
     {
-      write_bench(bench_filename);
+      if (bench_filename) write_bench(*bench_filename);
     }
     catch (const std::exception &error)
     {
@@ -467,6 +472,7 @@ private:
     // layer are checked in parallel and the smallest mask is selected.
     for (size_t m = 2; m < n; ++m)
     {
+      if (candidate_rows_remaining && *candidate_rows_remaining < truth.size()) return false;
       std::vector<size_t> masks;
       for (size_t mask = 0; mask < (1ULL << n); ++mask)
       {
@@ -496,6 +502,11 @@ private:
                                          std::numeric_limits<size_t>::max()};
         for (size_t index = begin; index < end; ++index)
         {
+          if (candidate_rows_remaining)
+          {
+            if (*candidate_rows_remaining < truth.size()) break;
+            *candidate_rows_remaining -= truth.size();
+          }
           const size_t mask = masks[index];
           Candidate current;
           const std::pair<int, size_t> key{candidate_priority(mask), mask};
@@ -503,6 +514,9 @@ private:
           {
             local_key = key;
             local_candidate = std::move(current);
+            // Masks are in ascending order. A serial search can stop at the
+            // first candidate with the best priority.
+            if (!thread_pool && local_key.first == 0) break;
           }
         }
         if (local_candidate)
@@ -679,6 +693,7 @@ public:
   CircuitGraph graph;
 
 private:
+  std::optional<size_t> candidate_rows_remaining;
   unsigned next_node = 0;
   unsigned threads = 1;
   std::unique_ptr<DsdThreadPool> thread_pool;

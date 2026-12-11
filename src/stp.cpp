@@ -1,7 +1,10 @@
 // Copyright (c) 2023-2026 The STP Authors
 // SPDX-License-Identifier: MIT
 
+#include "stores/session.hpp"
+#include "commands/aig.hpp"
 #include "commands/approximate_dsd.hpp"
+#include "commands/dep.hpp"
 #include "commands/dsd.hpp"
 #include "commands/lut_xx.hpp"
 #include "commands/read.hpp"

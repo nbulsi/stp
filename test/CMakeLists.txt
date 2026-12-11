@@ -26,7 +26,9 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_case/session_cli_test.py" $<TARGET_FILE:stp>)
     add_test(NAME abc_truth_table_tests
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/verify_abc_benchmarks.py" --stp $<TARGET_FILE:stp>)
-    set_tests_properties(session_cli_tests abc_truth_table_tests PROPERTIES LABELS "cpu")
+    add_test(NAME aig_cli_tests
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_case/aig_cli_test.py" $<TARGET_FILE:stp>)
+    set_tests_properties(session_cli_tests abc_truth_table_tests aig_cli_tests PROPERTIES LABELS "cpu")
 else()
     message(STATUS "Python3 not found: skipping CLI session and ABC truth-table tests")
 endif()
